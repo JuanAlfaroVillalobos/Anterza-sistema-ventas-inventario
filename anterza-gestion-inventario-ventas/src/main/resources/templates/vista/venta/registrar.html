@@ -4,9 +4,39 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="base-url" th:content="@{/}">
+    <meta name="culqi-public-key" th:content="${culqiPublicKey}">
     <title>Registrar venta - FarmaControl</title>
     <!-- Bootstrap, Bootstrap Icons y estilos del menú: vienen del layout compartido -->
     <th:block th:replace="~{fragments/layout :: recursos}"></th:block>
+    <style>
+        html { scroll-behavior: smooth; }
+        /* Botón flotante para ir a la canasta cuando está debajo del catálogo (pantallas menores a 1200 px) */
+        #btnVerCanasta { z-index: 1030; }
+        #btnVerCanasta.d-none { display: none !important; }
+
+        /* Cuando la canasta queda debajo del catálogo (menos de 1200 px) se muestran todos los productos
+           de la canasta, sin barra de desplazamiento interna: se baja con el scroll de la página. */
+        /* Pantallas grandes: la canasta queda fija a lo alto de la pantalla (no baja con el catálogo).
+           El método de pago, los totales y los botones quedan abajo; la lista de productos muestra
+           hasta 3 líneas y, desde el 4.º producto distinto, tiene su propia barra de desplazamiento. */
+        @media (min-width: 1200px) {
+            /* La pantalla no se desplaza: el catálogo (izquierda) tiene su propio scroll y la canasta
+               (derecha) queda fija y ocupa todo el alto disponible. */
+            .fc-main { height: 100vh; overflow: hidden; }
+            .fc-main > .container-fluid { height: 100%; display: flex; flex-direction: column; }
+            .fc-main > .container-fluid > .row { flex: 1 1 auto; min-height: 0; --bs-gutter-y: 0; }
+            .fc-main > .container-fluid > .row > section { height: 100%; overflow-y: auto; padding-bottom: 1.5rem; }
+            #seccionCanasta { height: 100%; padding-bottom: 1.5rem; }
+            #seccionCanasta .panel-canasta { height: 100%; }
+            #seccionCanasta .panel-canasta .card-body { display: flex; flex-direction: column; min-height: 0; overflow-y: auto; }
+            /* La lista ocupa todo el espacio libre (sin huecos) y, al llenarse, muestra su barra de desplazamiento */
+            #listaCanasta { flex: 1 1 auto; min-height: 8rem; max-height: none; }
+            #seccionCanasta .zona-pago { margin-top: 0 !important; flex: 0 0 auto; }
+        }
+        @media (max-width: 1199.98px) {
+            #listaCanasta { max-height: none !important; overflow-y: visible !important; }
+        }
+    </style>
 </head>
 <body>
 
@@ -70,12 +100,21 @@
             </section>
 
             <!-- ==================== CANASTA ==================== -->
-            <aside class="col-xl-4" aria-label="Canasta de ventas">
+            <aside class="col-xl-4" id="seccionCanasta" aria-label="Canasta de ventas">
                 <div th:replace="~{vista/venta/fragments/canasta :: panel}"></div>
             </aside>
         </div>
     </div>
 </main>
+
+<!-- Botón flotante: lleva a la canasta y muestra cuántos productos hay y el total -->
+<a href="#seccionCanasta" id="btnVerCanasta"
+   class="btn btn-dark btn-lg shadow rounded-pill position-fixed bottom-0 end-0 m-3 d-xl-none d-flex align-items-center gap-2"
+   aria-label="Ir a la canasta de ventas">
+    <i class="bi bi-basket"></i>
+    <span class="small">Canasta · <span id="flotanteItems">0 productos</span></span>
+    <strong id="flotanteTotal">S/ 0.00</strong>
+</a>
 
 <!-- Plantilla de línea de canasta y aviso de venta registrada -->
 <template th:replace="~{vista/venta/fragments/canasta :: plantillaLinea}"></template>
@@ -83,7 +122,34 @@
 
 <!-- Bootstrap JS (del layout) y script de la pantalla -->
 <th:block th:replace="~{fragments/layout :: scripts}"></th:block>
+<!-- SDK de la pasarela de pagos (solo si hay credenciales configuradas) -->
+<script src="https://checkout.culqi.com/js/v4" th:if="${pasarelaActiva}"></script>
 <script th:src="@{/js/venta.js}"></script>
+<script>
+    // Botón flotante de la canasta: copia el conteo y el total, y se oculta cuando la canasta ya se ve
+    (function () {
+        var boton = document.getElementById('btnVerCanasta');
+        var seccion = document.getElementById('seccionCanasta');
+        var badge = document.getElementById('badgeItems');
+        var total = document.getElementById('lblTotal');
+        if (!boton || !seccion || !badge || !total) { return; }
+
+        function sincronizar() {
+            document.getElementById('flotanteItems').textContent = badge.textContent;
+            document.getElementById('flotanteTotal').textContent = total.textContent;
+        }
+        var opciones = { childList: true, characterData: true, subtree: true };
+        new MutationObserver(sincronizar).observe(badge, opciones);
+        new MutationObserver(sincronizar).observe(total, opciones);
+        sincronizar();
+
+        if ('IntersectionObserver' in window) {
+            new IntersectionObserver(function (entradas) {
+                boton.classList.toggle('d-none', entradas[0].isIntersecting);
+            }, { threshold: 0.15 }).observe(seccion);
+        }
+    })();
+</script>
 
 </body>
 </html>

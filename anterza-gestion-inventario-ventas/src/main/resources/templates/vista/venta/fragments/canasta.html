@@ -3,7 +3,7 @@
 <body>
 
 <!-- ==================== FRAGMENTO: panel de la canasta ==================== -->
-<div th:fragment="panel" class="card shadow-sm border-0 sticky-xl-top">
+<div th:fragment="panel" class="card shadow-sm border-0 panel-canasta">
     <div class="card-body">
 
         <div class="d-flex justify-content-between align-items-center mb-3">
@@ -16,8 +16,9 @@
             Aún no agregaste productos.<br>
             <small>Búscalos a la izquierda y pulsa <strong>Agregar</strong>.</small>
         </div>
-        <ul id="listaCanasta" class="list-group list-group-flush overflow-y-auto" style="max-height: 40vh;"></ul>
+        <ul id="listaCanasta" class="list-group list-group-flush overflow-y-auto overflow-x-hidden" ></ul>
 
+        <div class="zona-pago mt-auto">
         <hr>
 
         <!-- Método de pago: lista de opciones -> un botón por cada una (mismo HTML repetido con th:each) -->
@@ -45,6 +46,37 @@
                 Falta la imagen del QR en <code>static/img/qr/</code>
             </div>
             <div class="fw-bold mt-2" id="qrMonto">Total: S/ 0.00</div>
+            <!-- Yape con la pasarela (solo aparece al elegir Yape y si Culqi está configurado) -->
+            <div id="bloqueYapePasarela" class="d-none">
+                <hr class="my-3">
+                <button type="button" id="btnPagarYape" class="btn w-100 text-white" style="background:#742284;">
+                    <i class="bi bi-phone me-1"></i><span id="textoBtnPagarYape">Pagar con Yape</span>
+                </button>
+                <div class="small text-muted mt-1">Pasarela Culqi · modo pruebas</div>
+            </div>
+        </div>
+
+        <!-- Tarjeta: aparece solo al elegir Tarjeta. El pago lo hace el Checkout de Culqi (modo pruebas) -->
+        <div id="panelTarjeta" class="border rounded p-3 mt-3 d-none">
+            <div class="d-flex align-items-center gap-2 mb-2">
+                <i class="bi bi-credit-card-2-front fs-3 text-secondary"></i>
+                <div>
+                    <div class="fw-semibold">Pago con tarjeta</div>
+                    <div class="small text-muted">Pasarela segura Culqi · modo pruebas</div>
+                </div>
+            </div>
+            <div class="alert alert-warning small py-2 mb-2" th:if="${!pasarelaActiva}">
+                <i class="bi bi-exclamation-triangle me-1"></i>
+                Falta configurar la pasarela: defina <code>CULQI_PUBLIC_KEY</code> y <code>CULQI_SECRET_KEY</code>
+                (llaves de prueba de Culqi) y reinicie la aplicación.
+            </div>
+            <div id="avisoTarjetaVacia" class="small text-muted text-center py-2">
+                Agregue productos a la canasta para poder pagar con tarjeta.
+            </div>
+            <button type="button" id="btnPagarTarjeta" class="btn btn-primary w-100 d-none">
+                <i class="bi bi-credit-card me-1"></i><span id="textoBtnPagarTarjeta">Pagar con tarjeta</span>
+            </button>
+            <div class="fw-bold text-center mt-2" id="tarjetaMonto">Total: S/ 0.00</div>
         </div>
 
         <hr>
@@ -72,6 +104,7 @@
             </span>
         </button>
         <button type="button" id="btnCancelar" class="btn btn-outline-secondary w-100">Cancelar</button>
+        </div>
     </div>
 </div>
 

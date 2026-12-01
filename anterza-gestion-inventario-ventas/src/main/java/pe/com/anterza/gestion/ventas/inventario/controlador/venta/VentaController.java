@@ -10,6 +10,7 @@ import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Size;
 import pe.com.anterza.gestion.ventas.inventario.dao.CategoriaDAO;
 import pe.com.anterza.gestion.ventas.inventario.modelo.dto.MetodoPago;
+import pe.com.anterza.gestion.ventas.inventario.servicio.venta.PasarelaPagoService;
 import pe.com.anterza.gestion.ventas.inventario.servicio.venta.VentaService;
 
 /**
@@ -23,10 +24,12 @@ public class VentaController {
 
     private final CategoriaDAO categoriaDAO;
     private final VentaService ventaService;
+    private final PasarelaPagoService pasarela;
 
-    public VentaController(CategoriaDAO categoriaDAO, VentaService ventaService) {
+    public VentaController(CategoriaDAO categoriaDAO, VentaService ventaService, PasarelaPagoService pasarela) {
         this.categoriaDAO = categoriaDAO;
         this.ventaService = ventaService;
+        this.pasarela = pasarela;
     }
 
     @GetMapping("/nueva")
@@ -34,6 +37,8 @@ public class VentaController {
         model.addAttribute("categorias", categoriaDAO.findAll());
         model.addAttribute("productos", ventaService.buscarProductos("", 0));
         model.addAttribute("metodosPago", MetodoPago.values());
+        model.addAttribute("pasarelaActiva", pasarela.estaConfigurada());
+        model.addAttribute("culqiPublicKey", pasarela.getPublicKey());
         return "vista/venta/registrar";
     }
 
@@ -43,6 +48,6 @@ public class VentaController {
             @RequestParam(defaultValue = "0") @Min(value = 0, message = "Categoría no válida.") Integer categoriaId,
             Model model) {
         model.addAttribute("productos", ventaService.buscarProductos(q, categoriaId));
-        return "vista/venta/fragments/productos :: lista";
+        return "vista/venta/fragments/producto :: lista";
     }
 }

@@ -11,6 +11,8 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.TreeMap;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -41,6 +43,8 @@ import pe.com.anterza.gestion.ventas.inventario.modelo.dto.VentaResponse;
  */
 @Service
 public class VentaService {
+
+    private static final Logger log = LoggerFactory.getLogger(VentaService.class);
 
     private static final BigDecimal FACTOR_IGV = new BigDecimal("1.18");
     private static final String ESTADO_EMITIDA = "EMITIDA";
@@ -91,6 +95,31 @@ public class VentaService {
                         p.getCategoria().getIdCategoria(), p.getCategoria().getNombre(),
                         stockTotal(lotes.get(p.getIdProducto()))))
                 .toList();
+    }
+
+    /**
+     * Total a cobrar de una canasta, calculado con los precios de la base de datos (el navegador nunca decide el monto).
+     * Los precios ya incluyen IGV.
+     */
+    @Transactional(readOnly = true)
+    public BigDecimal totalCanasta(List<ItemVentaRequest> items) {
+        Map<Integer, Integer> cantidades = new TreeMap<>();
+        for (ItemVentaRequest item : items) {
+            cantidades.merge(item.idProducto(), item.cantidad(), Integer::sum);
+        }
+        Map<Integer, Producto> productos = new HashMap<>();
+        for (Producto p : productoVentaDAO.findAllById(cantidades.keySet())) {
+            productos.put(p.getIdProducto(), p);
+        }
+        BigDecimal total = BigDecimal.ZERO;
+        for (Map.Entry<Integer, Integer> linea : cantidades.entrySet()) {
+            Producto p = productos.get(linea.getKey());
+            if (p == null || !Boolean.TRUE.equals(p.getActivo())) {
+                throw new IllegalArgumentException("Un producto de la canasta ya no está disponible. Actualice la pantalla.");
+            }
+            total = total.add(p.getPrecioVenta().multiply(BigDecimal.valueOf(linea.getValue())));
+        }
+        return total;
     }
 
     /**
@@ -160,6 +189,8 @@ public class VentaService {
             }
 
             if (pendiente > 0) {
+                log.warn("Stock insuficiente: producto={} pedido={} disponible={}",
+                        producto.getCodigo(), linea.getValue(), linea.getValue() - pendiente);
                 throw new StockInsuficienteException(producto.getNombre(), linea.getValue() - pendiente);
             }
         }
@@ -167,6 +198,8 @@ public class VentaService {
         // Los precios ya incluyen IGV: subtotal = total / 1.18.
         BigDecimal subtotal = total.divide(FACTOR_IGV, 2, RoundingMode.HALF_UP);
         BigDecimal igv = total.subtract(subtotal);
+        log.info("Venta registrada: ventaId={} metodo={} items={} total={}",
+                venta.getIdVenta(), request.metodoPago(), cantidades.size(), total);
         return new VentaResponse(venta.getIdVenta(), request.metodoPago(), subtotal, igv, total);
     }
 

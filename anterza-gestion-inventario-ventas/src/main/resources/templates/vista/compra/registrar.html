@@ -1,0 +1,572 @@
+<!DOCTYPE html>
+<html lang="es" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Registrar Compra - FarmaControl</title>
+    <th:block th:replace="~{fragments/layout :: recursos}"></th:block>
+    <style>
+        .btn-teal { background:#1a838b; color:white; border:0; }
+        .btn-teal:hover { background:#0e4c5c; color:white; }
+        .compra-card { border:0; border-radius:.75rem; }
+        .compra-card .card-header { background:white; border-bottom:1px solid #edf0f3; }
+        .total-compra { color:#0e4c5c; font-size:1.6rem; font-weight:700; }
+        .producto-opcion { cursor:pointer; border:2px solid transparent; border-radius:.75rem; background:#fff; padding:0; text-align:left; width:100%; transition:transform .15s, box-shadow .15s, border-color .15s; }
+        .producto-opcion:hover { transform:translateY(-2px); box-shadow:0 .4rem .9rem rgba(0,0,0,.12); }
+        .producto-opcion.seleccionado { border-color:#1a838b; box-shadow:0 0 0 .2rem rgba(26,131,139,.25); }
+        .producto-opcion img { aspect-ratio:4/3; object-fit:cover; border-radius:.65rem .65rem 0 0; width:100%; background:#f1f5f9; }
+        .combo-panel { position:absolute; z-index:1050; left:0; right:0; top:100%; margin-top:.25rem; background:#fff; border:1px solid #cbd5e1; border-radius:.6rem; }
+        .combo-lista { max-height:320px; overflow-y:auto; }
+        .combo-item { display:flex; align-items:center; gap:.75rem; width:100%; border:0; background:#fff; padding:.5rem .75rem; text-align:left; }
+        .combo-item:hover, .combo-item:focus { background:#e6f4f5; outline:none; }
+        .combo-item.seleccionado { background:#d3eced; }
+        .combo-img { width:44px; height:44px; object-fit:cover; border-radius:.45rem; border:1px solid #e2e8f0; background:#f1f5f9; flex:none; }
+        @media (min-width: 1200px) {
+            /* Igual que la canasta de ventas: la pantalla no se desplaza; el formulario (izquierda) tiene su
+               propio scroll y el resumen (derecha) queda fijo, a todo el alto, con los botones abajo. */
+            .fc-main { height: 100vh; overflow: hidden; }
+            .fc-main > .container-fluid { height: 100%; display: flex; flex-direction: column; }
+            .fc-main > .container-fluid > form.row { flex: 1 1 auto; min-height: 0; --bs-gutter-y: 0; }
+            .fc-main > .container-fluid > form.row > section { height: 100%; overflow-y: auto; padding-bottom: 1.5rem; }
+            .fc-main > .container-fluid > form.row > aside { height: 100%; padding-bottom: 1.5rem; }
+            .fc-main > .container-fluid > form.row > aside .compra-card { height: 100%; }
+            .fc-main > .container-fluid > form.row > aside .card-body { display: flex; flex-direction: column; min-height: 0; overflow-y: auto; }
+        }
+    </style>
+</head>
+<body>
+    <nav th:replace="~{fragments/layout :: sidebar('compra')}"></nav>
+    <main class="fc-main">
+        <div class="container-fluid py-4 px-4">
+            <nav aria-label="breadcrumb">
+                <ol class="breadcrumb mb-2">
+                    <li class="breadcrumb-item"><a th:href="@{/inventario}" class="text-decoration-none">FarmaControl</a></li>
+                    <li class="breadcrumb-item active" aria-current="page">Registrar Compra</li>
+                </ol>
+            </nav>
+            <h4 class="fw-bold mb-1"><i class="bi bi-cart-plus me-2 text-info"></i>Registrar Compra</h4>
+            <p class="text-muted small mb-4">Registra el comprobante y los productos recibidos para actualizar el inventario.</p>
+
+            <div th:if="${exito}" class="alert alert-success alert-dismissible fade show" role="alert">
+                <i class="bi bi-check-circle me-2"></i><span th:text="${exito}"></span>
+                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Cerrar"></button>
+            </div>
+            <div th:if="${error}" class="alert alert-danger" role="alert" th:text="${error}"></div>
+            <div th:if="${#lists.isEmpty(proveedores)}"
+                 class="alert alert-warning" role="alert">
+                Para registrar una compra necesitas al menos un proveedor disponible.
+            </div>
+
+            <form id="formCompra" method="post" th:action="@{/compras/registrar}" class="row g-4 needs-validation" novalidate>
+                <section class="col-xl-8">
+                    <div class="card compra-card shadow-sm mb-4">
+                        <div class="card-header px-4 py-3 fw-semibold"><i class="bi bi-receipt me-2 text-info"></i>Datos del comprobante</div>
+                        <div class="card-body p-4">
+                            <div class="row g-3">
+                                <div class="col-md-6">
+                                    <label for="proveedorId" class="form-label">Proveedor</label>
+                                    <select id="proveedorId" name="proveedorId" class="form-select" required>
+                                        <option value="">Selecciona un proveedor</option>
+                                        <option th:each="p : ${proveedores}" th:value="${p.idProveedor}" th:text="${p.razonSocial}"></option>
+                                    </select>
+                                </div>
+                                <div class="col-md-6">
+                                    <label for="documento" class="form-label">Número de comprobante</label>
+                                    <input id="documento" name="documento" class="form-control" maxlength="20" placeholder="F001-000123" required>
+                                </div>
+                                <div class="col-md-6">
+                                    <label for="fecha" class="form-label">Fecha de compra</label>
+                                    <input id="fecha" name="fecha" type="date" class="form-control" th:value="${hoy}" required>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="card compra-card shadow-sm">
+                        <div class="card-header px-4 py-3 fw-semibold"><i class="bi bi-box-seam me-2 text-info"></i>Producto recibido</div>
+                        <div class="card-body p-4">
+                            <div class="row g-3">
+                                <!-- Producto existente o nuevo -->
+                                <div class="col-12">
+                                    <div class="btn-group w-100" role="group" aria-label="Tipo de producto">
+                                        <input type="radio" class="btn-check" name="tipoProducto" id="tipoExistente"
+                                               value="EXISTENTE" autocomplete="off" checked>
+                                        <label class="btn btn-outline-secondary" for="tipoExistente">
+                                            <i class="bi bi-box-seam me-1"></i>Producto existente
+                                        </label>
+                                        <input type="radio" class="btn-check" name="tipoProducto" id="tipoNuevo"
+                                               value="NUEVO" autocomplete="off">
+                                        <label class="btn btn-outline-secondary" for="tipoNuevo">
+                                            <i class="bi bi-plus-circle me-1"></i>Producto nuevo
+                                        </label>
+                                    </div>
+                                </div>
+
+                                <!-- Producto existente: se elige tocando su card -->
+                                <div class="col-12" id="bloqueExistente">
+                                    <label class="form-label" id="etiquetaProducto">Producto</label>
+                                    <div class="combo-producto position-relative" id="comboProducto">
+                                        <button type="button" class="form-select text-start d-flex align-items-center gap-2" id="comboBoton"
+                                                aria-haspopup="listbox" aria-expanded="false" aria-labelledby="etiquetaProducto">
+                                            <span class="text-muted" id="comboPlaceholder">Seleccione un producto</span>
+                                            <span class="d-none align-items-center gap-2 flex-grow-1 overflow-hidden" id="comboElegido">
+                                                <img src="" alt="" class="combo-img" id="comboElegidoImg">
+                                                <span class="text-truncate"><strong id="comboElegidoCodigo"></strong> <span id="comboElegidoNombre"></span></span>
+                                            </span>
+                                        </button>
+                                        <div class="combo-panel shadow d-none" id="comboPanel">
+                                            <div class="p-2 border-bottom">
+                                                <input id="buscarProducto" type="search" class="form-control" autocomplete="off"
+                                                       placeholder="Escriba el nombre o código..." aria-label="Buscar producto">
+                                            </div>
+                                            <div class="combo-lista" id="gridProductosCompra" role="listbox">
+                                                <div th:each="p : ${productos}"
+                                                     th:attr="data-buscar=${#strings.toLowerCase(p.codigo + ' ' + p.nombre)}">
+                                                    <button type="button" class="combo-item js-producto" role="option"
+                                                            th:attr="data-id=${p.idProducto},data-codigo=${p.codigo},data-nombre=${p.nombre}">
+                                                        <img th:src="@{/productos/imagen/{codigo}(codigo=${p.codigo})}" alt="" loading="lazy" class="combo-img">
+                                                        <span class="text-start">
+                                                            <strong class="d-block small" th:text="${p.codigo}">COD</strong>
+                                                            <span class="d-block" th:text="${p.nombre}">Nombre</span>
+                                                        </span>
+                                                    </button>
+                                                </div>
+                                                <div class="text-center text-muted py-4 d-none" id="sinResultadosProducto">
+                                                    <i class="bi bi-inbox fs-3 d-block mb-1"></i>No se encontraron productos.
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <!-- Campo real del formulario (el usuario lo elige con las cards) -->
+                                    <select id="productoId" name="productoId" class="visually-hidden" tabindex="-1" aria-hidden="true" required>
+                                        <option value="">Selecciona un producto</option>
+                                        <option th:each="p : ${productos}" th:value="${p.idProducto}"
+                                                th:attr="data-costo=${costosPorProducto[p.idProducto]}, data-precio=${p.precioVenta}"
+                                                th:text="|${p.codigo} - ${p.nombre}|"></option>
+                                    </select>
+                                    <div class="text-danger small mt-2 d-none" id="errorProducto">
+                                        <i class="bi bi-exclamation-circle me-1"></i>Seleccione un producto.
+                                    </div>
+                                </div>
+
+                                <!-- Producto nuevo: se crea junto con la compra -->
+                                <div class="col-12 d-none" id="bloqueNuevo" th:attr="data-cloud=${cloudinaryNombre},data-preset=${cloudinaryPreset}">
+                                    <div class="border rounded-3 p-3 bg-light">
+                                        <div class="small text-muted mb-3">
+                                            <i class="bi bi-info-circle me-1"></i>
+                                            El producto se crea al registrar la compra y aparece en el inventario con este lote.
+                                        </div>
+                                        <div class="row g-3">
+                                            <div class="col-md-4">
+                                                <label for="nuevoCodigo" class="form-label">Código del producto</label>
+                                                <input id="nuevoCodigo" class="form-control bg-light fw-semibold" readonly
+                                                       th:value="${siguienteCodigo}" value="PR-000"
+                                                       title="Se genera automáticamente" aria-describedby="ayudaCodigo">
+                                                <div id="ayudaCodigo" class="form-text">
+                                                    <i class="bi bi-lock me-1"></i>Se genera automáticamente
+                                                </div>
+                                            </div>
+                                            <div class="col-md-8">
+                                                <label for="nuevoNombre" class="form-label">Nombre</label>
+                                                <input id="nuevoNombre" name="nuevoNombre" class="form-control" maxlength="80"
+                                                       placeholder="Paracetamol 500 mg x 10 tab" disabled>
+                                            </div>
+                                            <div class="col-md-4">
+                                                <label for="nuevaCategoriaId" class="form-label">Categoría</label>
+                                                <select id="nuevaCategoriaId" name="nuevaCategoriaId" class="form-select" disabled>
+                                                    <option value="">Selecciona</option>
+                                                    <option th:each="c : ${categorias}" th:value="${c.idCategoria}" th:text="${c.nombre}"></option>
+                                                </select>
+                                            </div>
+                                            <div class="col-md-4">
+                                                <label for="nuevoPrecioVenta" class="form-label">Precio de venta (S/)</label>
+                                                <input id="nuevoPrecioVenta" name="nuevoPrecioVenta" type="number" min="0.01"
+                                                       max="999999.99" step="0.01" class="form-control" disabled>
+                                            </div>
+                                            <div class="col-md-4">
+                                                <label for="nuevoStockMinimo" class="form-label">Stock mínimo</label>
+                                                <input id="nuevoStockMinimo" name="nuevoStockMinimo" type="number" min="0"
+                                                       value="10" class="form-control" disabled>
+                                            </div>
+                                            <!-- Foto del producto: se sube a Cloudinary y se guarda el link en la base de datos -->
+                                            <div class="col-12">
+                                                <label class="form-label">Foto del producto <span class="text-muted small">(opcional)</span></label>
+                                                <div class="d-flex flex-wrap align-items-center gap-3">
+                                                    <div class="border rounded bg-white d-flex align-items-center justify-content-center overflow-hidden"
+                                                         style="width:110px;height:110px;">
+                                                        <i class="bi bi-image fs-1 text-secondary" id="fotoIcono"></i>
+                                                        <img id="fotoImg" class="d-none w-100 h-100" style="object-fit:cover"
+                                                             alt="Vista previa del producto">
+                                                    </div>
+                                                    <div class="d-flex flex-column gap-2">
+                                                        <div class="d-flex flex-wrap gap-2">
+                                                            <button type="button" class="btn btn-outline-primary btn-sm" id="btnTomarFoto">
+                                                                <i class="bi bi-camera me-1"></i>Tomar foto
+                                                            </button>
+                                                            <button type="button" class="btn btn-outline-secondary btn-sm" id="btnSubirFoto">
+                                                                <i class="bi bi-upload me-1"></i>Subir imagen
+                                                            </button>
+                                                            <button type="button" class="btn btn-outline-danger btn-sm d-none" id="btnQuitarFoto"
+                                                                    title="Quitar la foto">
+                                                                <i class="bi bi-trash"></i>
+                                                            </button>
+                                                        </div>
+                                                        <div class="form-text" id="fotoEstado">
+                                                            Sin foto: se usará una ilustración del producto.
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                                <input type="file" id="fotoCamara" accept="image/*" capture="environment" class="d-none">
+                                                <input type="file" id="fotoArchivo" accept="image/*" class="d-none">
+                                                <input type="hidden" id="nuevaImagenUrl" name="nuevaImagenUrl" disabled>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="col-md-6">
+                                    <label for="codigoLote" class="form-label">Código de lote</label>
+                                    <input id="codigoLote" name="codigoLote" class="form-control" maxlength="20" placeholder="LOTE-001" required>
+                                </div>
+                                <div class="col-md-6">
+                                    <label for="vencimiento" class="form-label">Fecha de vencimiento</label>
+                                    <input id="vencimiento" name="vencimiento" type="date" class="form-control" required>
+                                </div>
+                                <div class="col-md-6">
+                                    <label for="cantidad" class="form-label">Cantidad recibida</label>
+                                    <input id="cantidad" name="cantidad" type="text" inputmode="numeric" pattern="[0-9]+" maxlength="6"
+                                           autocomplete="off" placeholder="Ej: 24" class="form-control" required>
+                                    <div class="invalid-feedback">Ingrese una cantidad válida: solo números, mayor a 0.</div>
+                                </div>
+                                <div class="col-md-6">
+                                    <label for="costo" class="form-label">Costo unitario (S/)</label>
+                                    <input id="costo" name="costo" type="text" inputmode="decimal" pattern="[0-9]+(\.[0-9]{1,2})?" maxlength="9"
+                                           autocomplete="off" placeholder="Ej: 4.50" class="form-control" required>
+                                    <div class="invalid-feedback">Ingrese un costo válido: solo números, mayor a 0 (máximo 2 decimales).</div>
+                                    <div class="form-text" id="ayudaCosto"></div>
+                                </div>
+                                <!-- Precio de venta del producto existente: viene de la base de datos y se puede modificar -->
+                                <div class="col-md-6" id="bloquePrecioVenta">
+                                    <label for="precioVentaActual" class="form-label">Precio de venta (S/)</label>
+                                    <input id="precioVentaActual" name="precioVenta" type="text" inputmode="decimal"
+                                           pattern="[0-9]+(\.[0-9]{1,2})?" maxlength="9" autocomplete="off"
+                                           class="form-control" placeholder="Seleccione un producto"
+                                           aria-describedby="ayudaPrecioVenta" required>
+                                    <div class="invalid-feedback">Ingrese un precio válido: solo números, mayor a 0 (máximo 2 decimales).</div>
+                                    <div id="ayudaPrecioVenta" class="form-text">
+                                        Precio actual del producto. Si lo modifica, se actualiza al registrar la compra.
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+                <aside class="col-xl-4">
+                    <div class="card compra-card shadow-sm">
+                        <div class="card-header px-4 py-3 fw-semibold">Resumen de compra</div>
+                        <div class="card-body p-4">
+                            <div class="d-flex justify-content-between mb-3"><span class="text-muted">Cantidad</span><span id="cantidadResumen">1 unidad</span></div>
+                            <div class="d-flex justify-content-between mb-3"><span class="text-muted">Costo unitario</span><span id="costoResumen">S/ 1.00</span></div>
+                            <hr>
+                            <div class="d-flex justify-content-between align-items-center mb-4">
+                                <strong>Total</strong><span class="total-compra">S/ <span id="total">1.00</span></span>
+                            </div>
+                            <div class="mt-auto">
+                                <button type="submit" class="btn btn-teal w-100 py-2"
+                                        th:disabled="${#lists.isEmpty(proveedores)}">
+                                    <i class="bi bi-check-circle me-2"></i>Registrar Compra
+                                </button>
+                                <a th:href="@{/inventario}" class="btn btn-outline-secondary w-100 mt-2">Cancelar</a>
+                            </div>
+                        </div>
+                    </div>
+                </aside>
+            </form>
+        </div>
+    </main>
+    <th:block th:replace="~{fragments/layout :: scripts}"></th:block>
+    <script>
+        const cantidad = document.getElementById('cantidad');
+        const costo = document.getElementById('costo');
+        const precioVentaActual = document.getElementById('precioVentaActual');
+        function actualizarResumen() {
+            const unidades = Number(cantidad.value) || 0;
+            const precio = Number(costo.value) || 0;
+            document.getElementById('cantidadResumen').textContent = unidades + (unidades === 1 ? ' unidad' : ' unidades');
+            document.getElementById('costoResumen').textContent = 'S/ ' + precio.toFixed(2);
+            document.getElementById('total').textContent = (unidades * precio).toFixed(2);
+        }
+        // Cantidad: solo digitos. Costo: solo digitos y un punto con hasta 2 decimales.
+        function validarNumeros() {
+            cantidad.value = cantidad.value.replace(/[^0-9]/g, '');
+            let c = costo.value.replace(/[^0-9.]/g, '');
+            const partes = c.split('.');
+            if (partes.length > 1) {
+                c = partes[0] + '.' + partes.slice(1).join('').slice(0, 2);
+            }
+            costo.value = c;
+            let pv = precioVentaActual.value.replace(/[^0-9.]/g, '');
+            const partesPv = pv.split('.');
+            if (partesPv.length > 1) {
+                pv = partesPv[0] + '.' + partesPv.slice(1).join('').slice(0, 2);
+            }
+            precioVentaActual.value = pv;
+            precioVentaActual.setCustomValidity(
+                precioVentaActual.disabled || Number(pv) > 0 ? '' : 'El precio de venta debe ser mayor a 0');
+            cantidad.setCustomValidity(Number(cantidad.value) >= 1 ? '' : 'La cantidad debe ser mayor a 0');
+            costo.setCustomValidity(Number(costo.value) > 0 ? '' : 'El costo debe ser mayor a 0');
+        }
+        cantidad.addEventListener('input', () => { validarNumeros(); actualizarResumen(); });
+        costo.addEventListener('input', () => { validarNumeros(); actualizarResumen(); });
+
+        // No se envia el formulario si hay datos invalidos: se marcan los campos en rojo
+        const formCompra = document.getElementById('formCompra');
+        formCompra.addEventListener('submit', event => {
+            validarNumeros();
+            const sinProducto = document.getElementById('tipoExistente').checked && !productoId.value;
+            errorProducto.classList.toggle('d-none', !sinProducto);
+            if (!formCompra.checkValidity()) {
+                event.preventDefault();
+                event.stopPropagation();
+                if (sinProducto) { errorProducto.scrollIntoView({ block: 'center' }); }
+            }
+            formCompra.classList.add('was-validated');
+        });
+
+        // Producto existente / nuevo: se muestra un bloque y el otro se deshabilita (no se envia)
+        const bloqueExistente = document.getElementById('bloqueExistente');
+        const bloqueNuevo = document.getElementById('bloqueNuevo');
+        const camposNuevo = [
+            { el: document.getElementById('nuevoNombre'), obligatorio: true },
+            { el: document.getElementById('nuevaCategoriaId'), obligatorio: true },
+            { el: document.getElementById('nuevoPrecioVenta'), obligatorio: true },
+            { el: document.getElementById('nuevoStockMinimo'), obligatorio: true },
+            { el: document.getElementById('nuevaImagenUrl'), obligatorio: false }
+        ];
+        const productoId = document.getElementById('productoId');
+
+        // Costo sugerido: producto existente trae su ultimo costo de compra; producto nuevo empieza en 0
+        const ayudaCosto = document.getElementById('ayudaCosto');
+        function sugerirCosto() {
+            if (document.getElementById('tipoNuevo').checked) {
+                costo.value = '0';
+                ayudaCosto.textContent = 'Producto nuevo: ingrese el costo de compra.';
+            } else {
+                const opcion = productoId.options[productoId.selectedIndex];
+                const ultimo = opcion ? opcion.dataset.costo : '';
+                if (ultimo) {
+                    costo.value = Number(ultimo).toFixed(2);
+                    ayudaCosto.textContent = 'Último costo de compra de este producto. Puede modificarlo.';
+                } else {
+                    costo.value = '';
+                    ayudaCosto.textContent = '';
+                }
+            }
+            validarNumeros();
+            actualizarResumen();
+        }
+        // Precio de venta del producto existente (de la base de datos)
+        const bloquePrecioVenta = document.getElementById('bloquePrecioVenta');
+        function mostrarPrecioVenta() {
+            const opcion = productoId.options[productoId.selectedIndex];
+            const precio = opcion ? opcion.dataset.precio : '';
+            precioVentaActual.value = precio ? Number(precio).toFixed(2) : '';
+        }
+        productoId.addEventListener('change', () => { sugerirCosto(); mostrarPrecioVenta(); validarNumeros(); sincronizarCardProducto(); });
+        precioVentaActual.addEventListener('input', validarNumeros);
+
+        // Cards de producto: tocar una card elige el producto; el buscador filtra las cards
+        const cardsProducto = document.querySelectorAll('.js-producto');
+        const errorProducto = document.getElementById('errorProducto');
+        const comboBoton = document.getElementById('comboBoton');
+        const comboPanel = document.getElementById('comboPanel');
+        const buscarProducto = document.getElementById('buscarProducto');
+        function abrirCombo(abrir) {
+            comboPanel.classList.toggle('d-none', !abrir);
+            comboBoton.setAttribute('aria-expanded', abrir);
+            if (abrir) { buscarProducto.value = ''; buscarProducto.dispatchEvent(new Event('input')); buscarProducto.focus(); }
+        }
+        comboBoton.addEventListener('click', () => abrirCombo(comboPanel.classList.contains('d-none')));
+        document.addEventListener('click', e => { if (!document.getElementById('comboProducto').contains(e.target)) { abrirCombo(false); } });
+        document.addEventListener('keydown', e => { if (e.key === 'Escape') { abrirCombo(false); } });
+        function sincronizarCardProducto() {
+            let elegido = null;
+            cardsProducto.forEach(c => {
+                const es = c.dataset.id === productoId.value;
+                c.classList.toggle('seleccionado', es);
+                if (es) { elegido = c; }
+            });
+            document.getElementById('comboElegido').classList.toggle('d-none', !elegido);
+            document.getElementById('comboElegido').classList.toggle('d-flex', !!elegido);
+            document.getElementById('comboPlaceholder').classList.toggle('d-none', !!elegido);
+            if (elegido) {
+                document.getElementById('comboElegidoImg').src = elegido.querySelector('img').src;
+                document.getElementById('comboElegidoCodigo').textContent = elegido.dataset.codigo;
+                document.getElementById('comboElegidoNombre').textContent = elegido.dataset.nombre;
+                errorProducto.classList.add('d-none');
+            }
+        }
+        cardsProducto.forEach(c => c.addEventListener('click', () => {
+            productoId.value = c.dataset.id;
+            productoId.dispatchEvent(new Event('change'));
+            abrirCombo(false);
+        }));
+        document.getElementById('buscarProducto').addEventListener('input', e => {
+            const texto = e.target.value.trim().toLowerCase();
+            let visibles = 0;
+            document.querySelectorAll('#gridProductosCompra [data-buscar]').forEach(col => {
+                const coincide = col.dataset.buscar.includes(texto);
+                col.classList.toggle('d-none', !coincide);
+                if (coincide) { visibles++; }
+            });
+            document.getElementById('sinResultadosProducto').classList.toggle('d-none', visibles > 0);
+        });
+        // Evita el Enter accidental en el buscador (enviaría el formulario)
+        document.getElementById('buscarProducto').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); } });
+
+        function cambiarTipoProducto() {
+            const nuevo = document.getElementById('tipoNuevo').checked;
+            bloqueExistente.classList.toggle('d-none', nuevo);
+            bloqueNuevo.classList.toggle('d-none', !nuevo);
+            bloquePrecioVenta.classList.toggle('d-none', nuevo);
+            precioVentaActual.disabled = nuevo;
+            precioVentaActual.required = !nuevo;
+            productoId.disabled = nuevo;
+            productoId.required = !nuevo;
+            camposNuevo.forEach(c => {
+                c.el.disabled = !nuevo;
+                c.el.required = nuevo && c.obligatorio;
+            });
+        }
+        document.querySelectorAll('input[name="tipoProducto"]').forEach(r => r.addEventListener('change', () => {
+            cambiarTipoProducto();
+            sugerirCosto();
+        }));
+        cambiarTipoProducto();
+        validarNumeros();
+        actualizarResumen();
+
+        // ---- Foto del producto nuevo: cámara o archivo -> Cloudinary -> link guardado en la base de datos ----
+        (function fotoProducto() {
+            const nube = bloqueNuevo.dataset.cloud || '';
+            const preset = bloqueNuevo.dataset.preset || '';
+            const camara = document.getElementById('fotoCamara');
+            const archivo = document.getElementById('fotoArchivo');
+            const campoUrl = document.getElementById('nuevaImagenUrl');
+            const img = document.getElementById('fotoImg');
+            const icono = document.getElementById('fotoIcono');
+            const estado = document.getElementById('fotoEstado');
+            const btnTomar = document.getElementById('btnTomarFoto');
+            const btnSubir = document.getElementById('btnSubirFoto');
+            const btnQuitar = document.getElementById('btnQuitarFoto');
+            const btnGuardar = document.querySelector('#formCompra button[type="submit"]');
+            const MAX_BYTES = 10 * 1024 * 1024;
+
+            function pintar(url) {
+                const hay = !!url;
+                img.classList.toggle('d-none', !hay);
+                icono.classList.toggle('d-none', hay);
+                btnQuitar.classList.toggle('d-none', !hay);
+                if (hay) { img.src = url; }
+                estado.textContent = hay ? 'Foto lista. Se guardará al registrar la compra.'
+                                         : 'Sin foto: se usará una ilustración del producto.';
+                estado.className = 'form-text';
+            }
+            window.refrescarFoto = () => pintar(campoUrl.value);
+
+            function error(mensaje) {
+                estado.textContent = mensaje;
+                estado.className = 'form-text text-danger';
+            }
+
+            if (!nube || !preset) {
+                btnTomar.disabled = true;
+                btnSubir.disabled = true;
+                error('Falta configurar Cloudinary (CLOUDINARY_CLOUD_NAME y CLOUDINARY_UPLOAD_PRESET).');
+                return;
+            }
+
+            async function subir(file) {
+                if (!file) { return; }
+                if (!file.type.startsWith('image/')) { error('El archivo debe ser una imagen.'); return; }
+                if (file.size > MAX_BYTES) { error('La imagen no puede pesar más de 10 MB.'); return; }
+
+                [btnTomar, btnSubir, btnQuitar].forEach(b => b.disabled = true);
+                if (btnGuardar) { btnGuardar.disabled = true; }
+                estado.textContent = 'Subiendo foto...';
+                estado.className = 'form-text';
+                try {
+                    const datos = new FormData();
+                    datos.append('file', file);
+                    datos.append('upload_preset', preset);
+                    datos.append('folder', 'farmacontrol/productos');
+                    const respuesta = await fetch('https://api.cloudinary.com/v1_1/' + encodeURIComponent(nube) + '/image/upload',
+                        { method: 'POST', body: datos });
+                    const json = await respuesta.json();
+                    if (!respuesta.ok || !json.secure_url) {
+                        throw new Error((json.error && json.error.message) || 'No se pudo subir la foto.');
+                    }
+                    // Cloudinary quita el fondo (IA), centra el producto en un cuadrado de 800 px y lo entrega sobre blanco
+                    const conFondoBlanco = json.secure_url.replace('/image/upload/',
+                        '/image/upload/e_background_removal/b_white,c_pad,w_800,h_800,f_jpg,q_auto/');
+                    const original = json.secure_url.replace('/image/upload/', '/image/upload/c_limit,w_800,q_auto,f_auto/');
+                    estado.textContent = 'Quitando el fondo...';
+                    // La primera vez Cloudinary tarda unos segundos en procesarla: se reintenta hasta que esté lista
+                    let lista = false;
+                    for (let i = 0; i < 10 && !lista; i++) {
+                        try { lista = (await fetch(conFondoBlanco, { cache: 'no-store' })).ok; } catch (e) { lista = false; }
+                        if (!lista) { await new Promise(r => setTimeout(r, 2500)); }
+                    }
+                    campoUrl.value = lista ? conFondoBlanco : original;
+                    pintar(campoUrl.value);
+                    if (!lista) { error('No se pudo quitar el fondo; se usará la foto tal como está.'); }
+                } catch (e) {
+                    error(e.message || 'No se pudo subir la foto. Revise su conexión.');
+                } finally {
+                    [btnTomar, btnSubir, btnQuitar].forEach(b => b.disabled = false);
+                    if (btnGuardar) { btnGuardar.disabled = false; }
+                    camara.value = '';
+                    archivo.value = '';
+                }
+            }
+
+            btnTomar.addEventListener('click', () => camara.click());
+            btnSubir.addEventListener('click', () => archivo.click());
+            camara.addEventListener('change', () => subir(camara.files[0]));
+            archivo.addEventListener('change', () => subir(archivo.files[0]));
+            btnQuitar.addEventListener('click', () => { campoUrl.value = ''; pintar(''); });
+            pintar(campoUrl.value);
+        })();
+    </script>
+    <script th:inline="javascript">
+        // Si hubo un error, se devuelve lo que el usuario ya habia escrito y se marcan en rojo solo los campos con error
+        const datosPrevios = /*[[${form}]]*/ {};
+        const camposConError = /*[[${camposError}]]*/ [];
+        (function restaurarFormulario() {
+            if (!datosPrevios || Object.keys(datosPrevios).length === 0) { return; }
+            if (datosPrevios.tipoProducto === 'NUEVO') {
+                document.getElementById('tipoNuevo').checked = true;
+                cambiarTipoProducto();
+            }
+            Object.keys(datosPrevios).forEach(nombre => {
+                if (nombre === 'tipoProducto') { return; }
+                const campo = formCompra.querySelector('[name="' + nombre + '"]');
+                if (campo && !campo.disabled) { campo.value = datosPrevios[nombre]; }
+            });
+            validarNumeros();
+            actualizarResumen();
+            sincronizarCardProducto();
+            if (window.refrescarFoto) { window.refrescarFoto(); }
+            camposConError.forEach(id => {
+                const campo = document.getElementById(id);
+                if (campo) {
+                    campo.classList.add('is-invalid');
+                    const quitar = () => campo.classList.remove('is-invalid');
+                    campo.addEventListener('input', quitar);
+                    campo.addEventListener('change', quitar);
+                }
+            });
+            const primero = document.querySelector('.is-invalid');
+            if (primero) { primero.scrollIntoView({ block: 'center' }); primero.focus(); }
+        })();
+    </script>
+</body>
+</html>

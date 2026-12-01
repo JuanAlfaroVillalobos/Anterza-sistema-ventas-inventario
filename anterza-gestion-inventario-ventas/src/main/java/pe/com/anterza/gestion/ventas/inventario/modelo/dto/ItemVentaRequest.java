@@ -12,6 +12,6 @@ public record ItemVentaRequest(
 
         @NotNull(message = "Falta indicar la cantidad.")
         @Min(value = 1, message = "La cantidad mínima por producto es 1.")
-        @Max(value = 999, message = "La cantidad máxima por producto es 999.")
+        @Max(value = 10, message = "La cantidad máxima por producto es 10 por venta.")
         Integer cantidad) {
 }
