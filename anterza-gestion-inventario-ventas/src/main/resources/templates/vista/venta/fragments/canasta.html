@@ -24,7 +24,8 @@
         <!-- Método de pago: lista de opciones -> un botón por cada una (mismo HTML repetido con th:each) -->
         <div class="small fw-semibold text-muted mb-2">MÉTODO DE PAGO</div>
         <div class="row g-2" id="grupoPago" role="radiogroup" aria-label="Método de pago">
-            <div class="col-6" th:each="pago : ${metodosPago}">
+            <!-- Venta presencial: no se ofrece tarjeta; solo Efectivo, Yape y Plin (3 botones en una fila) -->
+            <div class="col-4" th:each="pago : ${metodosPago}" th:unless="${pago.codigo == 'TARJETA'}">
                 <input type="radio" class="btn-check" name="metodoPago" autocomplete="off"
                        th:id="${'pago-' + pago.codigo}" th:value="${pago.codigo}">
                 <label class="btn btn-outline-dark btn-sm w-100 py-2" th:for="${'pago-' + pago.codigo}">

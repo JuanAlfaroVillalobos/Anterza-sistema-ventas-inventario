@@ -1,0 +1,13 @@
+MANTENIMIENTO DE FARMACONTROL
+=============================
+backup.sh       Backup comprimido (mysqldump --single-transaction) con verificacion y limpieza de backups de mas de 7 dias.
+restore.sh      Restaura un backup .sql.gz.
+healthcheck.sh  Consulta /actuator/health y el espacio en disco; sale con codigo 1 si algo falla.
+crontab         Programacion: backup diario 02:00 y verificacion de salud cada 5 minutos.
+
+Uso contra la base de Railway (host y puerto publicos del servicio MySQL > Connect):
+  export DB_HOST=junction.proxy.rlwy.net DB_PORT=13813 DB_USER=root DB_PASSWORD='****' DB_NAME=farmacia_anterza
+  ./backup.sh
+  ./restore.sh ./backups/farmacontrol_AAAAMMDD_HHMMSS.sql.gz
+
+Requiere mysql-client (mysqldump), gzip y curl. En Windows: usar WSL o Git Bash.

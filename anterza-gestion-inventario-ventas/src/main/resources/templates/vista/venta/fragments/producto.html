@@ -26,7 +26,7 @@
 
             <!-- Imagen del producto (foto real si existe en static/img/productos/, si no se dibuja sola) -->
             <img th:src="@{/productos/imagen/{codigo}(codigo=${p.codigo()})}" th:alt="${p.nombre()}"
-                 class="card-img-top bg-light" style="aspect-ratio: 4 / 3; object-fit: cover;" loading="lazy">
+                 class="card-img-top bg-white p-2" style="aspect-ratio: 4 / 3; object-fit: contain;" loading="lazy">
 
             <div class="card-body d-flex flex-column p-3">
                 <!-- Categoría y código -->
